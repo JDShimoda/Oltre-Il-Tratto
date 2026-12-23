@@ -1,0 +1,34 @@
+name: Pubblica Oltre Il Tratto
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Scarica ultimo ZIP del sito
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG=$(gh release list --limit 50 --json tagName,isDraft --jq '[.[] | select(.isDraft == false and (.tagName | startswith("web-")))] | first | .tagName')
+          test -n "$TAG"
+          mkdir archive site
+          gh release download "$TAG" --pattern '*.zip' --dir archive
+          unzip -q archive/*.zip -d site
+          test -f site/index.html
+          test -f site/catalog.json
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deploy
