@@ -1,34 +1,54 @@
 name: Pubblica Oltre Il Tratto
 on:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
+concurrency:
+  group: github-pages-oltre-il-tratto
+  cancel-in-progress: false
+
 jobs:
   publish:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'web-')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/configure-pages@v5
-      - name: Scarica ultimo ZIP del sito
+      - name: Prepara base e ultimo aggiornamento cumulativo
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          TAG=$(gh release list --limit 50 --json tagName,isDraft --jq '[.[] | select(.isDraft == false and (.tagName | startswith("web-")))] | first | .tagName')
+          set -euo pipefail
+          BASE=web-v2
+          TAG="$RELEASE_TAG"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft == false and (.tagName | startswith("web-")))] | first | .tagName')
+          fi
           test -n "$TAG"
-          mkdir archive site
-          gh release download "$TAG" --pattern '*.zip' --dir archive
-          for file in archive/*.zip; do unzip -oq "$file" -d site; done
+          mkdir -p archive/base archive/patch site
+          gh release download "$BASE" --pattern '*.zip' --dir archive/base
+          for file in archive/base/*.zip; do unzip -oq "$file" -d site; done
+          if [ "$TAG" != "$BASE" ]; then
+            gh release download "$TAG" --pattern '*.zip' --dir archive/patch
+            for file in archive/patch/*.zip; do unzip -oq "$file" -d site; done
+          fi
           test -f site/index.html
           test -f site/catalog.json
+          echo "Pubblicazione $TAG (base $BASE)"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
+      - name: Attendi la disponibilità dell'artefatto
+        run: sleep 30
       - uses: actions/deploy-pages@v4
         id: deploy
