@@ -24,7 +24,7 @@ jobs:
           test -n "$TAG"
           mkdir archive site
           gh release download "$TAG" --pattern '*.zip' --dir archive
-         for file in archive/*.zip; do unzip -oq "$file" -d site; done
+          for file in archive/*.zip; do unzip -oq "$file" -d site; done
           test -f site/index.html
           test -f site/catalog.json
       - uses: actions/upload-pages-artifact@v4
